@@ -18,6 +18,7 @@ import {
   getMOBAtivo, resolverMOB, Waypoint, MobEvent, Track, getConfig, setConfig,
 } from '../../lib/db'
 import { temAcessoDHN } from '../../lib/tiles'
+import { useDhnCharts } from '../../hooks/useDhnCharts'
 
 const KEEP_AWAKE_TAG = 'nautica-br-gravando'
 const FLUSH_INTERVAL_MS = 5000
@@ -31,14 +32,18 @@ export default function MapaScreen() {
   const [mobAtivo, setMobAtivo] = useState<MobEvent | null>(null)
   const [seguir, setSeguir] = useState(true)
   const [avisoDhnVisivel, setAvisoDhnVisivel] = useState(temAcessoDHN() && getConfig('aviso_dhn_dispensado') !== '1')
+  const { visibleCharts, maxZoomForConnection, onViewportChange } = useDhnCharts()
 
   const bufferRef = useRef<Array<{ lat: number; lon: number; alt?: number | null; velocidade?: number | null; rumo?: number | null; precisao?: number | null; timestampGps: number }>>([])
   const ultimoPontoRef = useRef<{ lat: number; lon: number } | null>(null)
+  const trackAtivoRef = useRef<Track | null>(null)
   const flushTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   useFocusEffect(useCallback(() => {
     setWaypoints(getWaypoints())
-    setTrackAtivo(getTrackAtivo())
+    const track = getTrackAtivo()
+    trackAtivoRef.current = track
+    setTrackAtivo(track)
     setMobAtivo(getMOBAtivo())
   }, []))
 
@@ -57,7 +62,7 @@ export default function MapaScreen() {
       }
       await startWatch(novoFix => {
         setFix(novoFix)
-        if (bufferRef.current.length === 0 || bufferRef.current[bufferRef.current.length - 1].timestampGps !== novoFix.timestampGps) {
+        if (trackAtivoRef.current && (bufferRef.current.length === 0 || bufferRef.current[bufferRef.current.length - 1].timestampGps !== novoFix.timestampGps)) {
           bufferRef.current.push({
             lat: novoFix.lat, lon: novoFix.lon, alt: novoFix.alt,
             velocidade: novoFix.velocidade, rumo: novoFix.rumo, precisao: novoFix.precisao,
@@ -76,9 +81,11 @@ export default function MapaScreen() {
       KeepAwake.deactivateKeepAwake(KEEP_AWAKE_TAG)
       return
     }
+    const trackId = trackAtivo.id
     KeepAwake.activateKeepAwakeAsync(KEEP_AWAKE_TAG)
-    flushTimerRef.current = setInterval(() => flushBuffer(trackAtivo.id), FLUSH_INTERVAL_MS)
+    flushTimerRef.current = setInterval(() => flushBuffer(trackId), FLUSH_INTERVAL_MS)
     return () => {
+      flushBuffer(trackId)
       if (flushTimerRef.current) clearInterval(flushTimerRef.current)
       KeepAwake.deactivateKeepAwake(KEEP_AWAKE_TAG)
     }
@@ -98,15 +105,19 @@ export default function MapaScreen() {
   }
 
   function iniciarGravacao() {
+    bufferRef.current = []
     const id = iniciarTrack(`Trajeto ${new Date().toLocaleDateString('pt-BR')} ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`)
     ultimoPontoRef.current = fix ? { lat: fix.lat, lon: fix.lon } : null
-    setTrackAtivo(getTrackAtivo())
+    const track = getTrackAtivo()
+    trackAtivoRef.current = track
+    setTrackAtivo(track)
   }
 
   function pararGravacao() {
     if (!trackAtivo) return
     flushBuffer(trackAtivo.id)
     finalizarTrack(trackAtivo.id)
+    trackAtivoRef.current = null
     setTrackAtivo(null)
     ultimoPontoRef.current = null
   }
@@ -121,6 +132,9 @@ export default function MapaScreen() {
         seguirPosicao={seguir}
         waypoints={waypoints}
         mobEvento={mobAtivo}
+        visibleCharts={visibleCharts}
+        maxZoomForConnection={maxZoomForConnection}
+        onRegionChange={onViewportChange}
       />
 
       <View style={[s.topOverlay, { top: insets.top + 8 }]} pointerEvents="box-none">

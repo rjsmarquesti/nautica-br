@@ -1,4 +1,5 @@
 import { registrarAcessoDHN } from './dhnAuth'
+import { fetchManifest } from './dhnManifest'
 
 const API_BASE = 'https://activation.sismeipro.com.br'
 const APP_ID = 'nautica-br'
@@ -19,6 +20,8 @@ export async function buscarConfigDHN(token: string): Promise<void> {
     const data = await res.json()
     if (data.tilesHost && data.tilesUser && data.tilesPass) {
       registrarAcessoDHN({ tilesHost: data.tilesHost, tilesUser: data.tilesUser, tilesPass: data.tilesPass })
+      // Pré-buscar manifesto para que o mapa tenha as cartas disponíveis
+      fetchManifest().catch(() => {})
     }
   } catch {
     // sem conexão — não bloqueia o app, camada DHN só fica desligada

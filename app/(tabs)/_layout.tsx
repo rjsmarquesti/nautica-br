@@ -6,6 +6,7 @@ import { useAppTheme } from '../../hooks/useAppTheme'
 import { getConfig, setConfig, initDB } from '../../lib/db'
 import { getToken, clearAuth } from '../../lib/secure'
 import { verifyTokenOnline } from '../../lib/activation'
+import { buscarConfigDHN } from '../../lib/dhnConfig'
 
 type IoniconName = React.ComponentProps<typeof Ionicons>['name']
 
@@ -22,6 +23,9 @@ export default function TabsLayout() {
       initDB()
       const token = await getToken()
       if (!token) { router.replace('/ativar'); return }
+
+      // O store DHN vive em memória e precisa ser reidratado a cada novo processo.
+      buscarConfigDHN(token)
 
       // Revalida online a cada 7 dias — silencioso
       const lastVerified = parseInt(getConfig('lastTokenVerified') ?? '0')
